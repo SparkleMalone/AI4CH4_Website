@@ -27,6 +27,7 @@ Then visit `http://localhost:8080` (or the port shown).
 - `opportunities.html` — Member-posted funding/research opportunities; uses the same Apps Script endpoint and password, and removes expired posts automatically
 - `styles.css` — Dark theme, Cormorant Garamond + Outfit, teal accents
 - `script.js` — Header scroll state and scroll-in reveal animations
+- `agu26.html` — AI⁴Methane member presentations at AGU26 (searchable table; data embedded in the page)
 - `awards.html` — Awards page (Impact Award, Futures Award); add winners by copying an award block
 - `images/team/`, `images/workshops/`, `images/awards/` — Portraits, workshop photos, award-winner photos
 
