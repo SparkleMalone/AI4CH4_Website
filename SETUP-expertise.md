@@ -56,3 +56,11 @@ Every submission updates the Sheet, and the website reads it live, so changes sh
 - The public feed never includes edit links, and includes email addresses only for members who tick **Show my email**.
 - Text that looks like a spreadsheet formula is stored as plain text, and the pages display all member-entered text as plain text.
 - Gmail accounts can send about 100 emails a day; Workspace accounts can send about 1,500. That's plenty for a working group.
+
+## Team-member form (team page)
+
+The team page's "Add or update a member" form uses this same script and password. Submissions go to a **Members** tab in the same Google Sheet (created automatically), with the member's institution geocoded for the home-page map using Apps Script's built-in Google Maps service. Emails are stored there but never published. You get an email for every submission.
+
+To switch it on after updating `Code.gs`: paste the new code, run `setup` once (approve the new Maps permission if asked), then **Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy**. The URL stays the same.
+
+To remove a member added through the website, delete their row in the Members tab. People in the original roster (`team_members.json`) are removed by editing the spreadsheet and rerunning the build scripts (see README).

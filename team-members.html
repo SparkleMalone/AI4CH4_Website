@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="expertise.css" />
   <style>
     .team-table-wrap { overflow-x: auto; margin-top: 1rem; }
     .team-table { width: 100%; border-collapse: collapse; }
@@ -19,6 +20,15 @@
     .team-table tbody tr:hover { background: rgba(45, 212, 191, 0.06); }
     .page-back { display: inline-block; margin-bottom: 1.5rem; color: var(--accent); text-decoration: none; font-size: 0.9375rem; }
     .page-back:hover { text-decoration: underline; }
+    .team-tools { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between; margin-top: 1.5rem; }
+    .team-tools input[type=search] { flex: 1 1 18rem; max-width: 26rem; width: auto; margin: 0; }
+    .team-count { color: var(--text-muted); font-size: 0.9rem; }
+    .team-table .team-pos { color: var(--text-muted); }
+    .team-new { display: inline-block; margin-left: 0.4rem; padding: 0 0.4rem; border-radius: 4px; font-size: 0.7rem; letter-spacing: 0.04em;
+      text-transform: uppercase; color: var(--accent); border: 1px solid var(--border); vertical-align: middle; }
+    .team-form { margin-top: 2.5rem; }
+    .team-form[hidden] { display: none; }
+    #member-status { margin-bottom: 1rem; }
   </style>
 </head>
 <body>
@@ -46,20 +56,61 @@
       <div class="wrap">
         <a href="index.html#team" class="page-back">← Back to AI⁴Methane</a>
         <h1 class="section-title">Team members</h1>
-        <p class="section-lead">Working group members and affiliations. Data from WG Member Contact 2025 web.</p>
+        <p class="section-lead">AI⁴Methane working-group members, their positions and affiliations. Members can add a new colleague or update an entry with the form below.</p>
+        <div class="team-tools">
+          <input type="search" id="team-search" placeholder="Search names, positions, affiliations…" aria-label="Search team members" />
+          <span class="team-count" id="team-count" aria-live="polite"></span>
+        </div>
         <div class="team-table-wrap">
           <table class="team-table" id="team-table">
             <thead>
               <tr>
                 <th>Name</th>
-                <th>Affiliation</th>
+                <th>Position</th>
+                <th>Institution</th>
               </tr>
             </thead>
             <tbody id="team-tbody">
-              <tr><td colspan="2" class="section-lead">Loading…</td></tr>
+              <tr><td colspan="3" class="section-lead">Loading…</td></tr>
             </tbody>
           </table>
         </div>
+
+        <section class="team-form form-card" id="add-member" aria-labelledby="add-member-heading">
+          <h2 id="add-member-heading">Add or update a member</h2>
+          <p class="hint">New members appear in this table and on the home-page map as soon as you submit. To update someone already listed (new position, institution or email), pick their name from the list; their current details fill in, ready to change.</p>
+          <div id="member-status" class="notice" role="status" hidden></div>
+          <form id="member-form" novalidate>
+            <div class="form-grid">
+              <div class="field">
+                <label for="m-name">Full name <span class="req">*</span></label>
+                <input type="text" id="m-name" name="name" required maxlength="120" autocomplete="off" list="member-names" />
+                <datalist id="member-names"></datalist>
+              </div>
+              <div class="field">
+                <label for="m-position">Position</label>
+                <input type="text" id="m-position" name="position" maxlength="120" placeholder="e.g. Postdoc, Assistant Professor" />
+              </div>
+              <div class="field wide">
+                <label for="m-affiliation">Institution / affiliation <span class="req">*</span></label>
+                <input type="text" id="m-affiliation" name="affiliation" required maxlength="200" placeholder="e.g. Yale University" />
+                <small>Used to place the member on the map, so give the full institution name.</small>
+              </div>
+              <div class="field">
+                <label for="m-email">Email</label>
+                <input type="email" id="m-email" name="email" maxlength="200" autocomplete="off" />
+                <small>Private: seen only by the organizers, never shown on the site. When updating, leave blank to keep the email on file or enter a new one to replace it.</small>
+              </div>
+              <div class="field">
+                <label for="m-password">Member password <span class="req">*</span></label>
+                <input type="password" id="m-password" name="password" required autocomplete="off" />
+              </div>
+            </div>
+            <div class="form-actions" style="margin-top:1.25rem">
+              <button type="submit" class="btn btn-primary" id="member-submit">Save member</button>
+            </div>
+          </form>
+        </section>
       </div>
     </section>
   </main>
@@ -70,35 +121,89 @@
     </div>
   </footer>
 
+  <script src="expertise-config.js"></script>
   <script>
-    fetch('team_members.json', { cache: 'no-store' })
-      .then(function(r) { return r.json(); })
-      .then(function(members) {
-        members.sort(function(a, b) {
-          var lastA = (a.name || '').trim().split(/\s+/).pop() || '';
-          var lastB = (b.name || '').trim().split(/\s+/).pop() || '';
-          return lastA.localeCompare(lastB, 'en', { sensitivity: 'base' });
-        });
-        var tbody = document.getElementById('team-tbody');
-        tbody.innerHTML = '';
-        members.forEach(function(m) {
-          var tr = document.createElement('tr');
-          tr.innerHTML =
-            '<td>' + escapeHtml(m.name) + '</td>' +
-            '<td>' + escapeHtml(m.affiliation) + '</td>';
-          tbody.appendChild(tr);
-        });
-      })
-      .catch(function() {
-        document.getElementById('team-tbody').innerHTML =
-          '<tr><td colspan="2" class="section-lead">Could not load team data. Ensure team_members.json is present and the page is served over HTTP.</td></tr>';
+  (function () {
+    var esc = AI4M.esc;
+    var base = [], added = [], roster = [];
+    var tbody = document.getElementById('team-tbody');
+    var search = document.getElementById('team-search');
+    var form = document.getElementById('member-form');
+    var statusEl = document.getElementById('member-status');
+    var submitBtn = document.getElementById('member-submit');
+
+    function lastName(n) { return String(n || '').trim().split(/\s+/).pop() || ''; }
+
+    function render() {
+      roster = AI4M.mergeRoster(base, added);
+      roster.sort(function (a, b) {
+        return lastName(a.name).localeCompare(lastName(b.name), 'en', { sensitivity: 'base' }) ||
+          String(a.name).localeCompare(String(b.name), 'en', { sensitivity: 'base' });
       });
-    function escapeHtml(s) {
-      if (!s) return '';
-      var div = document.createElement('div');
-      div.textContent = s;
-      return div.innerHTML;
+      var q = search.value.trim().toLowerCase();
+      var rows = roster.filter(function (m) {
+        return !q || (m.name + ' ' + m.position + ' ' + m.affiliation).toLowerCase().indexOf(q) > -1;
+      });
+      tbody.innerHTML = rows.length ? rows.map(function (m) {
+        return '<tr><td>' + esc(m.name) + '</td><td class="team-pos">' + esc(m.position) + '</td><td>' + esc(m.affiliation) + '</td></tr>';
+      }).join('') : '<tr><td colspan="3" class="section-lead">No members match your search.</td></tr>';
+      document.getElementById('team-count').textContent = (q ? rows.length + ' of ' : '') + roster.length + ' members';
+      document.getElementById('member-names').innerHTML = roster.map(function (m) { return '<option value="' + esc(m.name) + '">'; }).join('');
     }
+
+    function loadAdded() {
+      return AI4M.fetchMembers().then(function (list) { added = list; }, function () { added = []; });
+    }
+
+    Promise.all([
+      fetch('team_members.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (l) { base = l; }),
+      loadAdded()
+    ]).then(render).catch(function () {
+      tbody.innerHTML = '<tr><td colspan="3" class="section-lead">Could not load team data. Please try again later.</td></tr>';
+    });
+    search.addEventListener('input', render);
+
+    // Picking an existing name fills in their current details, ready to edit.
+    form.elements.name.addEventListener('change', function () {
+      var k = AI4M.nameKey(this.value), m = roster.filter(function (x) { return AI4M.nameKey(x.name) === k; })[0];
+      if (m) { form.elements.position.value = m.position || ''; form.elements.affiliation.value = m.affiliation || ''; }
+    });
+
+    function show(kind, html) {
+      statusEl.hidden = false;
+      statusEl.className = 'notice' + (kind ? ' is-' + kind : '');
+      statusEl.innerHTML = html;
+      statusEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var m = { name: form.elements.name.value.trim(), position: form.elements.position.value.trim(),
+        affiliation: form.elements.affiliation.value.trim(), email: form.elements.email.value.trim() };
+      if (!m.name) return show('error', '<strong>Please enter the member\'s name.</strong>');
+      if (!m.affiliation) return show('error', '<strong>Please enter an affiliation.</strong>');
+      if (m.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.email)) return show('error', '<strong>That email address doesn\'t look right.</strong> Fix it or leave it blank.');
+      if (!form.elements.password.value) return show('error', '<strong>Please enter the member password.</strong>');
+      var existed = roster.some(function (x) { return AI4M.nameKey(x.name) === AI4M.nameKey(m.name); });
+      submitBtn.disabled = true; submitBtn.textContent = 'Saving…';
+      AI4M.post({ action: 'submit_member', password: form.elements.password.value, member: m }).then(function (d) {
+        if (!d.ok) {
+          if (d.code === 'bad_password') show('error', '<strong>Incorrect password.</strong> Ask an organizer if you need it.');
+          else if (/unknown action/i.test(d.error || '')) show('error', '<strong>The member form isn\'t switched on yet.</strong> The site administrator needs to update the Apps Script deployment.');
+          else show('error', '<strong>' + esc(d.error || 'Could not save.') + '</strong>');
+          return;
+        }
+        var saved = d.member || m;
+        added = added.filter(function (x) { return AI4M.nameKey(x.name) !== AI4M.nameKey(saved.name); }).concat([saved]);
+        render();
+        var where = saved.place ? ' They\'re on the map at ' + esc(saved.place) + '.' : ' We couldn\'t find this affiliation on the map, so they appear in the table only.';
+        show('ok', '<strong>' + esc(saved.name) + (existed ? ' was updated.' : ' was added.') + '</strong>' + where);
+        var pw = form.elements.password.value; form.reset(); form.elements.password.value = pw;
+      }).catch(function () {
+        show('error', '<strong>Could not reach the server.</strong> Check your connection and try again.');
+      }).then(function () { submitBtn.disabled = false; submitBtn.textContent = 'Save member'; });
+    });
+  })();
   </script>
 </body>
 </html>

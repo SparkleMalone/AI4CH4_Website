@@ -289,16 +289,55 @@
         setTimeout(function () { map.invalidateSize(); }, 100);
         return map;
       }
-      function runMap() {
-        fetch('participants_map_data.json', { cache: 'no-store' })
-          .then(function(r) { return r.json(); })
-.then(function(points) {
-          updateMapStats(points);
-          initMap(points);
-        })
-        .catch(function() {
-          initMap(null);
+      // Apply members added or updated on the team page: move updated people to their new
+      // institution and add newcomers, using the coordinates the backend found for them.
+      function applyAdded(points, base, added) {
+        if (!added || !added.length) return points;
+        var key = function (s) { return window.AI4M ? AI4M.nameKey(s) : String(s || '').toLowerCase().trim(); };
+        var instKey = function (s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); };
+        var oldAff = {};
+        (base || []).forEach(function (m) { oldAff[key(m.name)] = m.affiliation; });
+        function findInst(aff) {
+          for (var i = 0; i < points.length; i++) {
+            var list = points[i].institutions || [];
+            for (var j = 0; j < list.length; j++) if (instKey(list[j].name) === instKey(aff)) return { p: points[i], inst: list[j] };
+          }
+          return null;
+        }
+        added.forEach(function (m) {
+          var prev = oldAff[key(m.name)];
+          if (prev !== undefined && instKey(prev) === instKey(m.affiliation)) return; // same place as before
+          if (prev !== undefined) {
+            var hit = findInst(prev);
+            if (hit) {
+              hit.inst.count -= 1; hit.p.count -= 1;
+              if (hit.inst.count <= 0) hit.p.institutions.splice(hit.p.institutions.indexOf(hit.inst), 1);
+              if (hit.p.count <= 0) points.splice(points.indexOf(hit.p), 1);
+            }
+          }
+          oldAff[key(m.name)] = m.affiliation;
+          var to = findInst(m.affiliation);
+          if (to) { to.inst.count += 1; to.p.count += 1; return; }
+          var lat = parseFloat(m.lat), lon = parseFloat(m.lon);
+          if (isNaN(lat) || isNaN(lon)) return; // not geocoded: listed in the table only
+          var near = points.filter(function (p) { return Math.abs(p.lat - lat) < 0.05 && Math.abs(p.lon - lon) < 0.05; })[0];
+          if (near) { near.institutions.push({ name: m.affiliation, count: 1 }); near.count += 1; }
+          else points.push({ lat: lat, lon: lon, place: m.place || m.affiliation, institutions: [{ name: m.affiliation, count: 1 }], count: 1 });
         });
+        return points;
+      }
+      function runMap() {
+        var get = function (u) { return fetch(u, { cache: 'no-store' }).then(function (r) { return r.json(); }); };
+        var addedP = (window.AI4M && AI4M.configured()) ? AI4M.fetchMembers().catch(function () { return []; }) : Promise.resolve([]);
+        Promise.all([get('participants_map_data.json'), get('team_members.json').catch(function () { return []; }), addedP])
+          .then(function (res) {
+            var points = applyAdded(res[0], res[1], res[2]);
+            updateMapStats(points);
+            initMap(points);
+          })
+          .catch(function() {
+            initMap(null);
+          });
       }
       if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', runMap);

@@ -12,6 +12,8 @@
  *   POST {action:'get_own'}     -> load your own profile via your private edit token
  *   POST {action:'request_link'}-> email your private edit link to the address on file
  *   POST {action:'delete'}      -> remove your profile via your edit token
+ *   GET  ?action=list_members   -> team members added through the website (no emails)
+ *   POST {action:'submit_member', ...} -> add a team member, or update one with the same name
  *
  * The survey password is checked HERE, on the server; it is never in the
  * website's code. Set it with setup() (Script Properties > SURVEY_PASSWORD).
@@ -47,6 +49,11 @@ var OPPORTUNITY_PUBLIC_FIELDS = [
   'id', 'title', 'type', 'deadline', 'visible_until', 'url', 'description',
   'contact_name', 'contact_email', 'affiliation', 'posted_at', 'updated_at'
 ];
+var MEMBER_SHEET_NAME = 'Members';
+var MEMBER_CACHE_KEY = 'public_members_v1';
+var MEMBER_COLUMNS = ['id', 'name', 'position', 'affiliation', 'email', 'lat', 'lon', 'place', 'added_at', 'updated_at'];
+var MEMBER_PUBLIC_FIELDS = ['id', 'name', 'position', 'affiliation', 'lat', 'lon', 'place', 'added_at', 'updated_at'];
+var MEMBER_MAX_LEN = { name: 120, position: 120, affiliation: 200, email: 200 };
 var MAX_LEN = { name: 120, affiliation: 200, position: 120, career_stage: 60, bio: 1200, website: 300, orcid: 40, email: 200 };
 var OPPORTUNITY_MAX_LEN = { title: 160, type: 80, url: 500, description: 1800, contact_name: 120, contact_email: 200, affiliation: 200 };
 var MAX_LIST_ITEMS = 40;
@@ -65,6 +72,7 @@ function setup() {
   if (!props.getProperty('OPPORTUNITY_ADMIN_EMAIL')) props.setProperty('OPPORTUNITY_ADMIN_EMAIL', OPPORTUNITY_ADMIN_EMAIL);
   var sheet = getSheet_();
   var opportunitySheet = getOpportunitySheet_();
+  getMemberSheet_();
   Logger.log('Ready. Sheet: ' + sheet.getParent().getUrl());
   Logger.log('Opportunities sheet ready: ' + opportunitySheet.getParent().getUrl());
 }
@@ -73,12 +81,14 @@ function setup() {
 function onEdit() {
   clearCache_();
   clearOpportunitiesCache_();
+  clearMembersCache_();
 }
 
 // ---------- HTTP entry points ----------
 function doGet(e) {
   var action = (e && e.parameter && e.parameter.action) || 'list';
   if (action === 'list') return json_({ ok: true, profiles: publicProfiles_(), generated_at: new Date().toISOString() });
+  if (action === 'list_members') return json_({ ok: true, members: publicMembers_(), generated_at: new Date().toISOString() });
   if (action === 'list_opportunities') return json_({ ok: true, opportunities: publicOpportunities_(), generated_at: new Date().toISOString() });
   return json_({ ok: false, error: 'Unknown action.' });
 }
@@ -94,6 +104,7 @@ function doPost(e) {
     switch (body.action) {
       case 'submit': return json_(submit_(body));
       case 'submit_opportunity': return json_(submitOpportunity_(body));
+      case 'submit_member': return json_(submitMember_(body));
       case 'get_own': return json_(getOwn_(body));
       case 'get_own_opportunity': return json_(getOwnOpportunity_(body));
       case 'request_link': return json_(requestLink_(body));
@@ -144,6 +155,153 @@ function submitOpportunity_(body) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ---------- Team members ----------
+// Members added on the team page. The original roster stays in team_members.json on the website;
+// a submission whose name matches someone already listed (here or there) replaces that person's details.
+function submitMember_(body) {
+  if (!passwordOk_(body.password)) return { ok: false, code: 'bad_password', error: 'Incorrect password.' };
+
+  var clean = cleanMember_(body.member || {});
+  if (clean.error) return { ok: false, code: 'invalid', error: clean.error };
+  var m = clean.member;
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = getMemberSheet_();
+    var rows = readOpportunityRows_(sheet);
+    var now = new Date().toISOString();
+    var key = nameKey_(m.name);
+    var idx = -1;
+    for (var i = 0; i < rows.length; i++) if (nameKey_(rows[i].name) === key) { idx = i; break; }
+
+    if (idx >= 0) {
+      var row = rows[idx];
+      var moved = nameKey_(row.affiliation) !== nameKey_(m.affiliation) || !row.lat;
+      row.name = m.name; row.position = m.position; row.affiliation = m.affiliation;
+      if (m.email) row.email = m.email;
+      if (moved) { var g = geocode_(m.affiliation); row.lat = g.lat; row.lon = g.lon; row.place = g.place; }
+      row.updated_at = now;
+      writeMemberRow_(sheet, idx, row);
+      clearMembersCache_();
+      notifyAdminMember_(row, 'updated');
+      return { ok: true, mode: 'updated', member: publicMember_(row) };
+    }
+
+    var g2 = geocode_(m.affiliation);
+    m.id = 'tm' + Utilities.getUuid().slice(0, 8);
+    m.lat = g2.lat; m.lon = g2.lon; m.place = g2.place;
+    m.added_at = now; m.updated_at = now;
+    sheet.appendRow(toOpportunityCells_(m, headerOf_(sheet)));
+    clearMembersCache_();
+    notifyAdminMember_(m, 'added');
+    return { ok: true, mode: 'created', member: publicMember_(m) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function cleanMember_(raw) {
+  var m = {};
+  function str(name, required) {
+    var v = String(raw[name] == null ? '' : raw[name]).replace(/\s+/g, ' ').trim();
+    if (v.length > MEMBER_MAX_LEN[name]) v = v.slice(0, MEMBER_MAX_LEN[name]);
+    if (required && !v) throw new Error(name);
+    m[name] = v;
+  }
+  try { str('name', true); str('affiliation', true); str('position'); str('email'); }
+  catch (missing) { return { error: 'Please fill in the ' + missing.message + '.' }; }
+  m.email = m.email.toLowerCase();
+  if (m.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.email)) return { error: 'Please enter a valid email address, or leave it blank.' };
+  return { member: m };
+}
+
+function nameKey_(s) {
+  return String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+// Map position for an affiliation, using Apps Script's built-in Google Maps geocoder.
+// Returns blanks if nothing is found; the member still appears in the team table.
+function geocode_(affiliation) {
+  try {
+    var res = Maps.newGeocoder().geocode(affiliation);
+    if (!res || res.status !== 'OK' || !res.results || !res.results.length) return { lat: '', lon: '', place: '' };
+    var r = res.results[0], loc = r.geometry.location, parts = {};
+    (r.address_components || []).forEach(function (c) {
+      (c.types || []).forEach(function (t) { if (!parts[t]) parts[t] = c; });
+    });
+    var city = parts.locality || parts.postal_town || parts.administrative_area_level_2;
+    var region = parts.administrative_area_level_1;
+    var country = parts.country;
+    var place = [city && city.long_name,
+      region && (country && country.short_name === 'US' ? region.short_name : region.long_name),
+      country && (country.short_name === 'US' ? 'USA' : country.long_name)].filter(String).join(', ');
+    return { lat: String(Math.round(loc.lat * 1e4) / 1e4), lon: String(Math.round(loc.lng * 1e4) / 1e4), place: place || r.formatted_address };
+  } catch (e) {
+    console.error('Geocoding failed for ' + affiliation + ': ' + e);
+    return { lat: '', lon: '', place: '' };
+  }
+}
+
+function publicMember_(r) {
+  var o = {};
+  MEMBER_PUBLIC_FIELDS.forEach(function (f) { o[f] = (r[f] == null ? '' : String(r[f])).replace(/^'(?=[=+\-@])/, ''); });
+  return o;
+}
+
+function publicMembers_() {
+  var cache = CacheService.getScriptCache();
+  var hit = cache.get(MEMBER_CACHE_KEY);
+  if (hit) return JSON.parse(hit);
+  var out = readOpportunityRows_(getMemberSheet_()).filter(function (r) { return r.name && r.affiliation; }).map(publicMember_);
+  out.sort(function (a, b) { return lastName_(a.name).localeCompare(lastName_(b.name)); });
+  try { cache.put(MEMBER_CACHE_KEY, JSON.stringify(out), CACHE_SECONDS); } catch (e) { /* too large to cache; fine */ }
+  return out;
+}
+
+function clearMembersCache_() { CacheService.getScriptCache().remove(MEMBER_CACHE_KEY); }
+
+function getMemberSheet_() {
+  var ss = getSheet_().getParent();
+  var sheet = ss.getSheetByName(MEMBER_SHEET_NAME);
+  if (!sheet) sheet = ss.insertSheet(MEMBER_SHEET_NAME);
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(MEMBER_COLUMNS);
+    sheet.setFrozenRows(1);
+    sheet.getRange(1, 1, sheet.getMaxRows(), MEMBER_COLUMNS.length).setNumberFormat('@');
+    sheet.getRange(1, 1, 1, MEMBER_COLUMNS.length).setFontWeight('bold');
+  } else {
+    var header = headerOf_(sheet);
+    var missing = MEMBER_COLUMNS.filter(function (c) { return header.indexOf(c) < 0; });
+    if (missing.length) {
+      var start = header.length + 1;
+      sheet.getRange(1, start, 1, missing.length).setValues([missing]).setFontWeight('bold');
+      sheet.getRange(1, start, sheet.getMaxRows(), missing.length).setNumberFormat('@');
+    }
+  }
+  return sheet;
+}
+
+function writeMemberRow_(sheet, idx, rec) {
+  var header = headerOf_(sheet);
+  sheet.getRange(idx + 2, 1, 1, header.length).setValues([toOpportunityCells_(rec, header)]);
+}
+
+function notifyAdminMember_(rec, how) {
+  var admin = PropertiesService.getScriptProperties().getProperty('ADMIN_EMAIL');
+  if (!admin) return;
+  try {
+    MailApp.sendEmail({
+      to: admin,
+      subject: 'AI⁴Methane team page: ' + rec.name + (how === 'updated' ? ' updated' : ' submitted'),
+      body: rec.name + (rec.position ? ', ' + rec.position : '') + ' — ' + rec.affiliation +
+        (rec.email ? ' (' + rec.email + ')' : '') + '\nMap location: ' + (rec.place || 'not found') +
+        '\n\nTo remove or correct an entry, edit the Members tab:\n' + getMemberSheet_().getParent().getUrl() + '#gid=' + getMemberSheet_().getSheetId(),
+      name: 'AI⁴Methane'
+    });
+  } catch (e) { /* notification is optional */ }
 }
 
 // ---------- Actions ----------

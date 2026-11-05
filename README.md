@@ -21,7 +21,7 @@ Then visit `http://localhost:8080` (or the port shown).
 ## Structure
 
 - `index.html` — Home page: hero, challenge, leadership team, collaborative-team map, sectors, workshops, outputs, footer
-- `team-members.html` — Full working-group table (name, affiliation), loaded from `team_members.json`
+- `team-members.html` — Full working-group table (name, position, institution). Starts from `team_members.json` and applies members added or updated with the page's password-protected form (stored in the **Members** tab of the Google Sheet; new members also appear on the home-page map)
 - `survey.html`, `expertise.html`, `expertise.css`, `expertise-config.js` — Member expertise survey and searchable directory (also summarized on the home page)
 - `expertise-backend/Code.gs` — Google Apps Script that stores survey responses in a Google Sheet; see `SETUP-expertise.md`
 - `opportunities.html` — Member-posted funding/research opportunities; uses the same Apps Script endpoint and password, and removes expired posts automatically
@@ -33,7 +33,9 @@ Then visit `http://localhost:8080` (or the port shown).
 
 ## Updating team data
 
-Member data lives in `WG Member Contact 2025 web.xlsx` (columns B=Email, C=Name, D=Position, E=Affiliation). After editing it, regenerate the JSON the site reads:
+**Day to day:** use the form on the team page (password `AI4Methane`). Entering an existing name updates that person's position, institution or email; a new name adds a member. Changes go to the **Members** tab of the Google Sheet (emails stay private there). To remove or correct a website entry, edit or delete its row in that tab.
+
+**Original roster:** the starting list lives in `WG Member Contact 2025 web.xlsx` (columns B=Email, C=Name, D=Position, E=Affiliation). After editing it, regenerate the JSON the site reads:
 
 ```bash
 pip install openpyxl geopy

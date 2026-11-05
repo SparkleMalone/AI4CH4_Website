@@ -118,6 +118,38 @@ AI4M.fetchOpportunities = function () {
 };
 
 // POST as text/plain so the browser sends it without a CORS preflight (Apps Script can't answer one).
+// Team members added through the team page (the original roster is in team_members.json).
+AI4M.fetchMembers = function () {
+  if (!AI4M.configured()) return Promise.reject(new Error('not-configured'));
+  return fetch(AI4M.ENDPOINT + '?action=list_members', { cache: 'no-store' })
+    .then(function (r) { return r.json(); })
+    .then(function (d) { if (!d.ok) throw new Error(d.error || 'load failed'); return d.members || []; });
+};
+
+// Same person? Compare names ignoring case, accents, punctuation and extra spaces.
+AI4M.nameKey = function (s) {
+  return String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+};
+
+// The roster from team_members.json with website additions applied: a submitted name that matches
+// someone already listed replaces their details; anyone else is added. Each entry gets .added = true
+// if it came from the website.
+AI4M.mergeRoster = function (base, added) {
+  var out = [], byKey = {};
+  (base || []).forEach(function (m) {
+    var e = { name: m.name, position: m.position || '', affiliation: m.affiliation || '' };
+    byKey[AI4M.nameKey(m.name)] = e; out.push(e);
+  });
+  (added || []).forEach(function (m) {
+    var k = AI4M.nameKey(m.name), e = byKey[k];
+    if (!e) { e = {}; byKey[k] = e; out.push(e); }
+    if (!e.name) e.name = m.name;
+    e.position = m.position || ''; e.affiliation = m.affiliation;
+    e.lat = m.lat; e.lon = m.lon; e.place = m.place; e.added = true;
+  });
+  return out;
+};
+
 AI4M.post = function (payload) {
   if (!AI4M.configured()) return Promise.reject(new Error('not-configured'));
   return fetch(AI4M.ENDPOINT, {
