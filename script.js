@@ -2,6 +2,27 @@ document.addEventListener('DOMContentLoaded', function () {
   // Header background on scroll
   const header = document.querySelector('.site-header');
   if (header) {
+    const nav = header.querySelector('nav');
+    const menu = document.createElement('button');
+    menu.className = 'nav-toggle';
+    menu.textContent = 'Menu';
+    nav.id = 'site-nav';
+    menu.setAttribute('aria-controls', nav.id);
+    menu.setAttribute('aria-expanded', 'false');
+    nav.before(menu);
+    menu.addEventListener('click', function () {
+      menu.setAttribute('aria-expanded', menu.getAttribute('aria-expanded') !== 'true');
+    });
+    document.addEventListener('click', function (event) {
+      if (event.target !== menu) menu.setAttribute('aria-expanded', 'false');
+    });
+    header.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
+        menu.setAttribute('aria-expanded', 'false');
+        menu.focus();
+      }
+    });
+
     function updateHeader() {
       if (window.scrollY > 60) {
         header.classList.add('scrolled');

@@ -168,3 +168,12 @@ AI4M.tally = function (profiles, field) {
   return Object.keys(counts).map(function (k) { return { term: k, count: counts[k] }; })
     .sort(function (a, b) { return b.count - a.count || a.term.localeCompare(b.term); });
 };
+
+AI4M.fetchGroups = function () {
+  return fetch(AI4M.ENDPOINT + '?action=list_groups', { cache: 'no-store' })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d.ok || !Array.isArray(d.groups)) throw new Error('Groups unavailable');
+      return d.groups;
+    });
+};

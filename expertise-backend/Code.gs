@@ -12,6 +12,9 @@
  *   POST {action:'get_own'}     -> load your own profile via your private edit token
  *   POST {action:'request_link'}-> email your private edit link to the address on file
  *   POST {action:'delete'}      -> remove your profile via your edit token
+ *   GET  ?action=list_groups    -> public group names and descriptions
+ *   POST {action:'submit_group'} -> publish a group with the survey password
+ *   POST {action:'group_emails'} -> password required, group ID or 'all'
  *   GET  ?action=list_members   -> team members added through the website (no emails)
  *   POST {action:'submit_member', ...} -> add a team member, or update one with the same name
  *
@@ -33,9 +36,9 @@ var COLUMNS = [
   'id', 'email', 'name', 'affiliation', 'position', 'career_stage',
   'domains', 'methods', 'applications', 'scales', 'regions', 'keywords', 'bio',
   'website', 'orcid', 'open_to', 'show_email',
-  'edit_token', 'created_at', 'updated_at'
+  'edit_token', 'created_at', 'updated_at', 'subgroups'
 ];
-var LIST_FIELDS = ['domains', 'methods', 'applications', 'scales', 'regions', 'keywords', 'open_to'];
+var LIST_FIELDS = ['domains', 'methods', 'applications', 'scales', 'regions', 'keywords', 'open_to', 'subgroups'];
 var PUBLIC_FIELDS = [
   'id', 'name', 'affiliation', 'position', 'career_stage',
   'domains', 'methods', 'applications', 'scales', 'regions', 'keywords', 'bio',
@@ -73,6 +76,7 @@ function setup() {
   var sheet = getSheet_();
   var opportunitySheet = getOpportunitySheet_();
   getMemberSheet_();
+  getGroupSheet_();
   Logger.log('Ready. Sheet: ' + sheet.getParent().getUrl());
   Logger.log('Opportunities sheet ready: ' + opportunitySheet.getParent().getUrl());
 }
@@ -88,6 +92,7 @@ function onEdit() {
 function doGet(e) {
   var action = (e && e.parameter && e.parameter.action) || 'list';
   if (action === 'list') return json_({ ok: true, profiles: publicProfiles_(), generated_at: new Date().toISOString() });
+  if (action === 'list_groups') return json_({ ok: true, groups: groups_() });
   if (action === 'list_members') return json_({ ok: true, members: publicMembers_(), generated_at: new Date().toISOString() });
   if (action === 'list_opportunities') return json_({ ok: true, opportunities: publicOpportunities_(), generated_at: new Date().toISOString() });
   return json_({ ok: false, error: 'Unknown action.' });
@@ -102,6 +107,8 @@ function doPost(e) {
   }
   try {
     switch (body.action) {
+      case 'submit_group': return json_(submitGroup_(body));
+      case 'group_emails': return json_(groupEmails_(body));
       case 'submit': return json_(submit_(body));
       case 'submit_opportunity': return json_(submitOpportunity_(body));
       case 'submit_member': return json_(submitMember_(body));
@@ -304,6 +311,64 @@ function notifyAdminMember_(rec, how) {
   } catch (e) { /* notification is optional */ }
 }
 
+// Membership lives on the private profile. Stable IDs allow group names to change.
+function getGroupSheet_() {
+  var ss = getSheet_().getParent();
+  var sheet = ss.getSheetByName('Subworking groups') || ss.insertSheet('Subworking groups');
+  if (!sheet.getLastRow()) {
+    sheet.getRange(1, 1, sheet.getMaxRows(), 3).setNumberFormat('@');
+    sheet.appendRow(['id', 'name', 'description']);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function groups_() {
+  return readOpportunityRows_(getGroupSheet_()).filter(function (r) {
+    return r.id && r.name;
+  }).map(function (r) {
+    return { id: r.id, name: r.name, description: r.description };
+  }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+}
+
+function submitGroup_(body) {
+  if (!passwordOk_(body.password)) return { ok: false, error: 'Incorrect member password.' };
+  var name = String(body.name || '').replace(/\s+/g, ' ').trim();
+  var description = String(body.description || '').trim();
+  if (!name || name.length > 120 || !description || description.length > 1800) {
+    return { ok: false, error: 'Enter a group name (up to 120 characters) and description (up to 1,800 characters).' };
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var groups = groups_();
+    if (groups.some(function (g) { return g.name.toLowerCase() === name.toLowerCase(); })) {
+      return { ok: false, error: 'A group with that name already exists.' };
+    }
+    var group = { id: 'g' + Utilities.getUuid(), name: name, description: description };
+    var sheet = getGroupSheet_();
+    sheet.appendRow(toOpportunityCells_(group, headerOf_(sheet)));
+    SpreadsheetApp.flush();
+    return { ok: true, groups: groups.concat(group) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function groupEmails_(body) {
+  if (!passwordOk_(body.password)) return { ok: false, error: 'Incorrect member password.' };
+  var ids = groups_().map(function (g) { return g.id; });
+  if (body.id !== 'all' && ids.indexOf(body.id) < 0) return { ok: false, error: 'Choose a current group.' };
+  var emails = new Set();
+  readRows_(getSheet_()).forEach(function (r) {
+    var joined = r.subgroups.some(function (id) {
+      return body.id === 'all' ? ids.indexOf(id) >= 0 : id === body.id;
+    });
+    if (joined && r.email) emails.add(r.email);
+  });
+  return { ok: true, emails: Array.from(emails).sort() };
+}
+
 // ---------- Actions ----------
 function submit_(body) {
   if (!passwordOk_(body.password)) return { ok: false, code: 'bad_password', error: 'Incorrect survey password.' };
@@ -311,6 +376,16 @@ function submit_(body) {
   var clean = cleanProfile_(body.profile || {});
   if (clean.error) return { ok: false, code: 'invalid', error: clean.error };
   var p = clean.profile;
+  // Older forms or a failed group request must leave existing selections intact.
+  var selected = body.profile.subgroups;
+  if (selected === undefined) delete p.subgroups;
+  else {
+    var ids = groups_().map(function (g) { return g.id; });
+    if (!Array.isArray(selected) || selected.some(function (id) { return ids.indexOf(id) < 0; })) {
+      return { ok: false, error: 'The group list changed. Refresh the page and check your selections.' };
+    }
+    p.subgroups = Array.from(new Set(selected));
+  }
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -448,6 +523,7 @@ function cleanProfile_(raw) {
     p.orcid = m[1].toUpperCase();
   }
   LIST_FIELDS.forEach(function (f) {
+    if (f === 'subgroups') return; // Validated against current group IDs in submit_.
     var arr = raw[f];
     if (typeof arr === 'string') arr = arr.split(/[;,]/);
     if (!Array.isArray(arr)) arr = [];

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Subworking groups — AI⁴Methane</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="expertise.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a href="index.html" class="logo">AI<sup>4</sup>Methane</a>
+      <nav>
+        <a href="index.html#about">About</a>
+        <a href="index.html#team">Team</a>
+        <a href="expertise.html">Expertise</a>
+        <a href="subworking-groups.html" aria-current="page">Subworking groups</a>
+        <a href="index.html#workshops">Workshops</a>
+        <a href="awards.html">Awards</a>
+        <a href="agu26.html">AGU26</a>
+        <a href="opportunities.html">Opportunities</a>
+        <a href="index.html#outputs">Outputs</a>
+        <a href="https://cu-esiil.github.io/AI-for-Natural-Methane/" target="_blank" rel="noopener" class="nav-cta">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-main">
+    <section class="section" style="padding-top:1rem">
+      <div class="wrap" style="max-width:52rem">
+        <a href="index.html" class="page-back">← Back to AI⁴Methane</a>
+        <h1 class="section-title">Subworking groups</h1>
+        <p class="section-lead">Explore what members are working on. To join a group’s email list, select it in your expertise profile and save your changes.</p>
+        <div class="form-actions">
+          <a class="btn btn-primary" href="survey.html#subworking-groups">Choose my groups</a>
+          <button class="btn btn-ghost" type="button" id="add" aria-controls="report" aria-expanded="false">Add a group</button>
+          <button class="btn btn-ghost" type="button" id="emails" aria-controls="contacts" aria-expanded="false">Get member emails</button>
+        </div>
+
+        <p>Already have a profile? <a class="page-back" href="survey.html#link-card">Request your private edit link</a></p>
+
+        <form id="report" class="form-card form-grid" hidden>
+          <h2 class="field wide">Add a subworking group</h2>
+          <div class="field wide">
+            <label for="group-name">Group name</label>
+            <input type="text" id="group-name" required maxlength="120" />
+          </div>
+          <div class="field wide">
+            <label for="description">What is the group working on?</label>
+            <textarea id="description" required maxlength="1800"></textarea>
+            <small>The name and description will be public. Sign up separately through your expertise profile.</small>
+          </div>
+          <div class="field">
+            <label for="report-password">Member password</label>
+            <input type="password" id="report-password" required autocomplete="off" />
+          </div>
+          <div class="form-actions"><button class="btn btn-primary" type="submit">Publish group</button></div>
+          <div class="field wide" role="status"></div>
+        </form>
+
+        <form id="contacts" class="form-card form-grid" hidden>
+          <h2 class="field wide">Member email lists</h2>
+          <div class="field">
+            <label for="which">Subworking group</label>
+            <select id="which"><option value="all">All groups</option></select>
+          </div>
+          <div class="field">
+            <label for="contact-password">Member password</label>
+            <input type="password" id="contact-password" required autocomplete="off" />
+          </div>
+          <div class="form-actions wide field"><button class="btn btn-primary" type="submit">Show emails</button></div>
+          <div class="field wide" role="status"></div>
+          <div class="field wide" id="results" hidden>
+            <label for="addresses">Use Bcc to keep addresses private.</label>
+            <textarea id="addresses" readonly></textarea>
+            <div class="form-actions"><button class="btn btn-ghost" id="copy" type="button">Copy emails</button></div>
+          </div>
+        </form>
+
+        <div id="groups" aria-live="polite">Loading groups…</div>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>AI<sup>4</sup>Methane — a Collaborative Organization. <a href="https://cu-esiil.github.io/AI-for-Natural-Methane/" target="_blank" rel="noopener">Resources on GitHub</a></p>
+    </div>
+  </footer>
+
+  <script src="expertise-config.js"></script>
+  <script src="script.js"></script>
+  <script>
+  (function () {
+    function byId(id) { return document.getElementById(id); }
+    var report = byId('report'), contacts = byId('contacts'), which = byId('which');
+    var list = byId('groups'), addresses = byId('addresses');
+    function status(form, message) { form.querySelector('[role="status"]').textContent = message; }
+    function clearEmails() {
+      addresses.value = '';
+      byId('results').hidden = true;
+      status(contacts, '');
+    }
+    which.onchange = clearEmails;
+    window.addEventListener('pagehide', clearEmails);
+    [byId('add'), byId('emails')].forEach(function (button) {
+      var form = byId(button.getAttribute('aria-controls'));
+      button.onclick = function () {
+        form.hidden = !form.hidden;
+        button.setAttribute('aria-expanded', !form.hidden);
+        if (form.hidden) {
+          form.querySelector('input[type=password]').value = '';
+          if (form === contacts) clearEmails();
+        } else form.querySelector('input,select').focus();
+      };
+    });
+
+    function render(groups) {
+      var previous = which.value;
+      which.length = 1;
+      list.textContent = groups.length ? '' : 'No groups yet. Use “Add a group” to share the first one.';
+      groups.sort(function (a, b) { return a.name.localeCompare(b.name); }).forEach(function (g) {
+        which.add(new Option(g.name, g.id));
+        var card = document.createElement('article');
+        card.className = 'form-card';
+        var title = document.createElement('h2'), description = document.createElement('p');
+        title.textContent = g.name;
+        description.textContent = g.description;
+        card.append(title, description);
+        list.append(card);
+      });
+      which.value = previous;
+      if (!which.value) which.value = 'all';
+    }
+    var published = false;
+    AI4M.fetchGroups().then(function (groups) {
+      if (!published) render(groups);
+    }).catch(function () {
+      if (!published) list.textContent = 'Could not load groups. Reload this page to try again.';
+    });
+
+    function submit(form, payload, done) {
+      var button = form.querySelector('[type=submit]');
+      var password = form.querySelector('[type=password]');
+      payload.password = password.value;
+      button.disabled = true;
+      status(form, 'Please wait…');
+      AI4M.post(payload).then(function (d) {
+        if (!d.ok) return status(form, d.error || 'Please try again.');
+        password.value = '';
+        done(d);
+      }).catch(function () {
+        status(form, 'Could not reach the server. Please try again.');
+      }).finally(function () { button.disabled = false; });
+    }
+    report.onsubmit = function (event) {
+      event.preventDefault();
+      submit(report, { action: 'submit_group', name: byId('group-name').value, description: byId('description').value }, function (d) {
+        published = true;
+        render(d.groups);
+        report.reset();
+        status(report, 'Group published. Members can now select it in their expertise profiles.');
+      });
+    };
+    contacts.onsubmit = function (event) {
+      event.preventDefault();
+      clearEmails();
+      var id = which.value;
+      submit(contacts, { action: 'group_emails', id: id }, function (d) {
+        if (contacts.hidden || which.value !== id) return;
+        if (!d.emails.length) return status(contacts, 'No members have signed up yet.');
+        addresses.value = d.emails.join(', ');
+        byId('results').hidden = false;
+        status(contacts, d.emails.length === 1 ? '1 member' : d.emails.length + ' members');
+      });
+    };
+    byId('copy').onclick = async function () {
+      try {
+        await navigator.clipboard.writeText(addresses.value);
+        status(contacts, 'Emails copied.');
+      } catch (err) {
+        addresses.select();
+        status(contacts, 'Addresses selected. Use your device’s copy command.');
+      }
+    };
+  })();
+  </script>
+</body>
+</html>

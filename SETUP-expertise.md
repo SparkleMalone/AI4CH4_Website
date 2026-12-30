@@ -6,6 +6,7 @@ The site's expertise pages are static HTML. Responses live in a **Google Sheet i
 |---|---|
 | `survey.html` | Members add their expertise (password required). They can later update or delete it with a private link that is emailed to them. |
 | `expertise.html` | Public directory: search, filter by method, methane system, region, scale, or "open to". Filtered views have shareable URLs. |
+| `subworking-groups.html` | Members publish group names and descriptions and retrieve signup emails for one group or all groups. |
 | `opportunities.html` | Members post funding, research, job, workshop, and collaboration opportunities (password required). Each post has a visibility date and expired rows are removed automatically. |
 | `index.html#expertise` | Home-page summary: top methods and systems, each linking to the filtered directory. |
 
@@ -56,6 +57,16 @@ Every submission updates the Sheet, and the website reads it live, so changes sh
 - The public feed never includes edit links, and includes email addresses only for members who tick **Show my email**.
 - Text that looks like a spreadsheet formula is stored as plain text, and the pages display all member-entered text as plain text.
 - Gmail accounts can send about 100 emails a day; Workspace accounts can send about 1,500. That's plenty for a working group.
+
+## Subworking groups
+
+For an existing installation, replace the bound Apps Script with the updated `expertise-backend/Code.gs`, run `setup`, then choose **Deploy → Manage deployments → Edit → New version → Deploy**. Keep the current URL and publish the updated site files together. Setup preserves existing profiles and the configured `SURVEY_PASSWORD`. It adds the **Subworking groups** tab and the **subgroups** column in **Responses**.
+
+Members can publish a group with the survey password. To join, they select groups on the expertise form and save. Existing members use their private edit links. Group choices refresh when the survey opens, regains focus, and once a minute while visible. To correct a group name or description, edit its row and keep its ID unchanged.
+
+Selecting a group shares the profile email with anyone who knows the member password, independently of the public directory checkbox. **Get member emails** lists each address once. Use Bcc for group messages. Clearing a selection or deleting a profile removes the address from that list. Group memberships stay out of the public profile feed.
+
+The default password appears in this repository. Anyone with access to it can retrieve signup emails if that default is active. For restricted access, set a private value in Script Properties and distribute it only to members. This changes the shared password for all forms.
 
 ## Team-member form (team page)
 

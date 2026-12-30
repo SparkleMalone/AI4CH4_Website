@@ -19,6 +19,7 @@
         <a href="index.html#about">About</a>
         <a href="index.html#team">Team</a>
         <a href="expertise.html">Expertise</a>
+        <a href="subworking-groups.html">Subworking groups</a>
         <a href="index.html#workshops">Workshops</a>
         <a href="awards.html">Awards</a>
         <a href="agu26.html">AGU26</a>
@@ -51,7 +52,7 @@
               <div class="field">
                 <label for="email">Email <span class="req">*</span></label>
                 <input type="email" id="email" name="email" autocomplete="email" required maxlength="200" />
-                <small>Used to send your private edit link. Hidden unless you choose to show it below.</small>
+                <small>Used to send your private edit link. Only shown publicly if you choose to display it below.</small>
               </div>
               <div class="field">
                 <label for="affiliation">Affiliation <span class="req">*</span></label>
@@ -74,6 +75,14 @@
                 <input type="url" id="website" name="website" maxlength="300" placeholder="https://" />
               </div>
             </div>
+          </div>
+
+          <div class="form-card" id="subworking-groups">
+            <h2 id="group-title">Subworking groups</h2>
+            <p class="hint">Select every group you participate in. Each selection adds your email to a list available to anyone with the member password, even if your email is hidden in the public directory. Clear a selection and save to leave a list.</p>
+            <div id="group-options" class="chips" role="group" aria-labelledby="group-title"></div>
+            <p id="group-state" role="status">Loading groups…</p>
+            <a class="page-back" href="subworking-groups.html" target="_blank" rel="noopener">Browse or add groups ↗</a>
           </div>
 
           <div class="form-card" id="taxonomy-cards"></div>
@@ -206,6 +215,50 @@
       if (!pos.value) pos.value = m.position || '';
     });
 
+    var options = document.getElementById('group-options');
+    var groupState = document.getElementById('group-state');
+    var memberships = new Set();
+    var groupsLoaded = false, fetching = false, profilePending = !!editToken;
+    options.addEventListener('change', function (event) {
+      var box = event.target;
+      if (box.checked) memberships.add(box.value);
+      else memberships.delete(box.value);
+    });
+    function refreshGroups() {
+      if (fetching || document.hidden || form.hidden) return;
+      fetching = true;
+      AI4M.fetchGroups().then(function (groups) {
+        var current = new Set(groups.map(function (g) { return g.id; }));
+        Array.from(options.children).forEach(function (label) {
+          if (!current.has(label.firstChild.value)) label.remove();
+        });
+        groups.forEach(function (g) {
+          var box = Array.from(options.querySelectorAll('input')).find(function (i) { return i.value === g.id; });
+          if (!box) {
+            var label = document.createElement('label');
+            label.className = 'chip';
+            box = document.createElement('input');
+            box.type = 'checkbox';
+            box.name = 'subgroups';
+            box.value = g.id;
+            label.append(box, document.createElement('span'));
+            options.append(label);
+          }
+          box.disabled = profilePending;
+          box.checked = memberships.has(g.id);
+          box.nextSibling.textContent = g.name;
+        });
+        groupsLoaded = true;
+        groupState.textContent = groups.length ? '' : 'No groups have been posted yet.';
+      }).catch(function () {
+        groupState.textContent = 'Could not refresh groups. You can still save your profile. We’ll retry automatically.';
+      }).finally(function () { fetching = false; });
+    }
+    refreshGroups();
+    window.addEventListener('focus', refreshGroups);
+    document.addEventListener('visibilitychange', refreshGroups);
+    setInterval(refreshGroups, 60000);
+
     // ---- Read / fill the form ----
     function collect() {
       var p = {};
@@ -217,6 +270,9 @@
         var other = form.querySelector('[data-other="' + f + '"]');
         if (other) p[f] = p[f].concat(splitList(other.value));
       });
+      if (groupsLoaded && !profilePending) {
+        p.subgroups = Array.from(options.querySelectorAll('input:checked'), function (box) { return box.value; });
+      }
       p.keywords = splitList(form.elements.keywords.value);
       p.show_email = form.elements.show_email.checked;
       return p;
@@ -225,6 +281,8 @@
     function splitList(v) { return String(v || '').split(/[,;]/).map(function (s) { return s.trim(); }).filter(Boolean); }
 
     function fill(p) {
+      memberships = new Set(p.subgroups || []);
+      options.querySelectorAll('input').forEach(function (box) { box.checked = memberships.has(box.value); });
       ['name', 'email', 'affiliation', 'position', 'career_stage', 'orcid', 'website', 'bio'].forEach(function (k) {
         if (p[k] != null) form.elements[k].value = p[k];
       });
@@ -280,6 +338,8 @@
           deleteBtn.hidden = false;
           statusEl.hidden = true;
         }
+        profilePending = false;
+        options.querySelectorAll('input').forEach(function (box) { box.disabled = false; });
         submitBtn.disabled = false;
       }).catch(function () {
         show('error', '<strong>Could not load your profile.</strong> Check your connection and reload the page.');

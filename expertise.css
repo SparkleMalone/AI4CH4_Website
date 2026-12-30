@@ -179,3 +179,10 @@ button.btn[disabled] { opacity: 0.6; cursor: progress; }
   .form-card { padding: 1.25rem; }
   .page-main { padding-top: 5.5rem; }
 }
+
+#groups, #report, #contacts { margin-top: 1.5rem; }
+#groups article, #group-options, #which { overflow-wrap: anywhere; }
+#groups article p { white-space: pre-wrap; color: var(--text-muted); margin-bottom: 0; }
+#subworking-groups, #link-card { scroll-margin-top: 6rem; }
+#subworking-groups .page-back { margin: 1rem 0 0; }
+#report .field, #contacts .field { min-width: 0; }
